@@ -5,6 +5,7 @@ import { STATUS_LABEL, STATUS_ORDER, type Book, type BookStatus } from "../types
 import { StatusBadge } from "../components/StatusBadge";
 import { RatingInput } from "../components/RatingInput";
 import { ReviewPanel } from "../components/ReviewPanel";
+import { BackupReminder } from "../components/BackupReminder";
 import { isThisMonth, isThisYear, progressRatio } from "../utils/selectors";
 
 type SortKey = "createdAt" | "updatedAt" | "title" | "finishedAt";
@@ -67,6 +68,7 @@ export function ShelfPage() {
         </div>
       </header>
 
+      <BackupReminder />
       <ReviewPanel />
 
       <div className="stats-row">

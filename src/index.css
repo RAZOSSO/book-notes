@@ -856,6 +856,35 @@ textarea {
   border-radius: 6px;
 }
 
+/* Backup reminder on the shelf */
+.backup-reminder {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  background: var(--bg-raised);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.backup-reminder p {
+  margin: 0 0 6px;
+}
+
+.backup-reminder-title {
+  font-weight: 600;
+}
+
+.backup-reminder-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.backup-reminder-done p {
+  margin: 0;
+}
+
 /* Review panel on the shelf */
 .review-panel {
   background: var(--accent-bg);

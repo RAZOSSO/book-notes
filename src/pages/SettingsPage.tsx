@@ -3,16 +3,9 @@ import { Link } from "react-router-dom";
 import { getApiKey, setApiKey } from "../utils/settings";
 import { referencedPhotoIds, useLibrary } from "../store/LibraryContext";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import {
-  createBackupFile,
-  getLastBackupAt,
-  markBackedUp,
-  NeedsTapError,
-  parseBackup,
-  saveBackupFile,
-  type ParsedBackup,
-} from "../utils/backup";
+import { parseBackup, type ParsedBackup } from "../utils/backup";
 import { replaceAllPhotos } from "../utils/photoStore";
+import { useBackupSave } from "../hooks/useBackupSave";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("ja-JP", {
@@ -26,45 +19,11 @@ function formatDateTime(iso: string): string {
 
 function BackupSection() {
   const { data, replaceAll } = useLibrary();
-  const [lastBackupAt, setLastBackupAt] = useState(() => getLastBackupAt());
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const { lastBackupAt, preparedFile, busy, message, error, save, savePrepared, setMessage, setError } =
+    useBackupSave();
   const [pending, setPending] = useState<ParsedBackup | null>(null);
-  const [preparedFile, setPreparedFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
   const photoCount = new Set(referencedPhotoIds(data)).size;
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const share = async (file: File) => {
-    try {
-      const saved = await saveBackupFile(file);
-      setPreparedFile(null);
-      if (saved) {
-        setLastBackupAt(markBackedUp());
-        setMessage("バックアップを書き出しました。");
-      }
-    } catch (err) {
-      if (err instanceof NeedsTapError) {
-        setPreparedFile(file);
-        setMessage("準備ができました。下の「ファイルを保存する」を押してください。");
-      } else {
-        setError(err instanceof Error ? err.message : String(err));
-      }
-    }
-  };
-
-  const handleSave = async () => {
-    setError("");
-    setMessage("");
-    setBusy(true);
-    try {
-      await share(await createBackupFile(data));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleFile = async (file: File | undefined) => {
     setError("");
@@ -87,8 +46,8 @@ function BackupSection() {
         機種変更やデータが消えたときは、そのファイルから元に戻せます。APIキーはファイルに含まれません。
       </p>
       <p className="hint">
-        今のデータ：本 {data.books.length} 冊／メモ {data.memos.length} 件／カード {data.cards.length} 枚
-／写真 {photoCount} 枚
+        今のデータ：本 {data.books.length} 冊／メモ {data.memos.length} 件／カード {data.cards.length} 枚／写真{" "}
+        {photoCount} 枚
         <br />
         最後のバックアップ：{lastBackupAt ? formatDateTime(lastBackupAt) : "まだありません"}
       </p>
@@ -97,11 +56,11 @@ function BackupSection() {
           バックアップから復元
         </button>
         {preparedFile ? (
-          <button type="button" className="btn btn-primary" onClick={() => share(preparedFile)}>
+          <button type="button" className="btn btn-primary" onClick={savePrepared}>
             ファイルを保存する
           </button>
         ) : (
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={handleSave}>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>
             {busy ? "準備しています…" : "バックアップを保存"}
           </button>
         )}
