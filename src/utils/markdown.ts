@@ -10,7 +10,10 @@ function tagNames(tagIds: string[], tags: Tag[]): string[] {
 function cardBlock(card: Card, tags: Tag[]): string {
   const heading = card.page ? `### p.${card.page}` : "### （ページ未指定）";
   const names = tagNames(card.tagIds, tags);
-  const lines = [heading, "", `> ${card.quote.replace(/\n/g, "\n> ")}`, "", card.comment];
+  const lines = [heading, ""];
+  if (card.quote) lines.push(`> ${card.quote.replace(/\n/g, "\n> ")}`, "");
+  if (card.photoIds?.length) lines.push(`（写真 ${card.photoIds.length} 枚）`, "");
+  lines.push(card.comment);
   if (names.length > 0) {
     lines.push("", `タグ: ${names.join(", ")}`);
   }
@@ -31,7 +34,7 @@ export function exportBookToMarkdown(
   lines.push(`- 状態: ${STATUS_LABEL[book.status]}`);
   lines.push(`- 評価: ${book.rating ? `${"★".repeat(book.rating)}(${book.rating}/5)` : "-"}`);
   lines.push(`- 読了日: ${book.finishedAt ?? "-"}`);
-  const nonEmptyMemos = memos.filter((m) => m.text.trim());
+  const nonEmptyMemos = memos.filter((m) => m.text.trim() || m.photoIds?.length);
   if (nonEmptyMemos.length > 0) {
     lines.push("");
     lines.push("## メモ", "");
@@ -39,7 +42,9 @@ export function exportBookToMarkdown(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
     );
     for (const m of sortedMemos) {
-      lines.push(m.text.trim(), "");
+      if (m.text.trim()) lines.push(m.text.trim());
+      if (m.photoIds?.length) lines.push(`（写真 ${m.photoIds.length} 枚）`);
+      lines.push("");
     }
   }
   lines.push("");

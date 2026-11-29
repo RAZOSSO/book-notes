@@ -1,17 +1,18 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getApiKey, setApiKey } from "../utils/settings";
-import { useLibrary } from "../store/LibraryContext";
+import { referencedPhotoIds, useLibrary } from "../store/LibraryContext";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import type { LibraryData } from "../types";
 import {
-  backupFilename,
-  createBackupJson,
+  createBackupFile,
   getLastBackupAt,
   markBackedUp,
+  NeedsTapError,
   parseBackup,
   saveBackupFile,
+  type ParsedBackup,
 } from "../utils/backup";
+import { replaceAllPhotos } from "../utils/photoStore";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("ja-JP", {
@@ -28,16 +29,40 @@ function BackupSection() {
   const [lastBackupAt, setLastBackupAt] = useState(() => getLastBackupAt());
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<LibraryData | null>(null);
+  const [pending, setPending] = useState<ParsedBackup | null>(null);
+  const [preparedFile, setPreparedFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const photoCount = new Set(referencedPhotoIds(data)).size;
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const share = async (file: File) => {
+    try {
+      const saved = await saveBackupFile(file);
+      setPreparedFile(null);
+      if (saved) {
+        setLastBackupAt(markBackedUp());
+        setMessage("バックアップを書き出しました。");
+      }
+    } catch (err) {
+      if (err instanceof NeedsTapError) {
+        setPreparedFile(file);
+        setMessage("準備ができました。下の「ファイルを保存する」を押してください。");
+      } else {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    }
+  };
 
   const handleSave = async () => {
     setError("");
     setMessage("");
-    const saved = await saveBackupFile(createBackupJson(data), backupFilename());
-    if (saved) {
-      setLastBackupAt(markBackedUp());
-      setMessage("バックアップを書き出しました。");
+    setBusy(true);
+    try {
+      await share(await createBackupFile(data));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -58,11 +83,12 @@ function BackupSection() {
     <section className="book-section">
       <h2>バックアップ</h2>
       <p className="hint">
-        本・メモ・カード・まとめなど、この端末に保存されている読書データをまるごと1つのファイルに書き出します。
+        本・メモ・カード・写真・まとめなど、この端末に保存されている読書データをまるごと1つのファイルに書き出します。
         機種変更やデータが消えたときは、そのファイルから元に戻せます。APIキーはファイルに含まれません。
       </p>
       <p className="hint">
         今のデータ：本 {data.books.length} 冊／メモ {data.memos.length} 件／カード {data.cards.length} 枚
+／写真 {photoCount} 枚
         <br />
         最後のバックアップ：{lastBackupAt ? formatDateTime(lastBackupAt) : "まだありません"}
       </p>
@@ -70,9 +96,15 @@ function BackupSection() {
         <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
           バックアップから復元
         </button>
-        <button type="button" className="btn btn-primary" onClick={handleSave}>
-          バックアップを保存
-        </button>
+        {preparedFile ? (
+          <button type="button" className="btn btn-primary" onClick={() => share(preparedFile)}>
+            ファイルを保存する
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={handleSave}>
+            {busy ? "準備しています…" : "バックアップを保存"}
+          </button>
+        )}
       </div>
       <input
         ref={fileInputRef}
@@ -89,15 +121,25 @@ function BackupSection() {
         title="バックアップから復元しますか"
         message={
           pending
-            ? `今この端末にあるデータ（本 ${data.books.length} 冊）は消え、バックアップの内容（本 ${pending.books.length} 冊／メモ ${pending.memos.length} 件／カード ${pending.cards.length} 枚）に置き換わります。`
+            ? `今この端末にあるデータ（本 ${data.books.length} 冊）は消え、バックアップの内容（本 ${pending.data.books.length} 冊／メモ ${pending.data.memos.length} 件／カード ${pending.data.cards.length} 枚／写真 ${Object.keys(pending.photos).length} 枚）に置き換わります。`
             : ""
         }
         confirmLabel="復元する"
         onCancel={() => setPending(null)}
-        onConfirm={() => {
-          if (pending) replaceAll(pending);
+        onConfirm={async () => {
+          if (!pending) return;
+          const backup = pending;
           setPending(null);
-          setMessage("バックアップから復元しました。");
+          try {
+            // Photos first, so the restored memos and cards never point at missing photos.
+            await replaceAllPhotos(backup.photos);
+            replaceAll(backup.data);
+            setMessage("バックアップから復元しました。");
+          } catch (err) {
+            setError(
+              `写真の復元に失敗したため、復元を中止しました（${err instanceof Error ? err.message : String(err)}）。`,
+            );
+          }
         }}
       />
     </section>

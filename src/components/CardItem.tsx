@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { Card, Tag } from "../types";
 import { formatDate } from "../utils/selectors";
-import { CardForm, type CardFormValues } from "./CardForm";
+import { CardForm, type CardFormValues, type CardSubmitValues } from "./CardForm";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { PhotoStrip } from "./Photos";
 
 export function CardItem({
   card,
@@ -17,7 +18,7 @@ export function CardItem({
   card: Card;
   tags: Tag[];
   allTags: Tag[];
-  onUpdate: (values: { quote: string; comment: string; page?: number; tagNames: string[] }) => void;
+  onUpdate: (values: CardSubmitValues) => void;
   onDelete: () => void;
   onTagClick?: (tagName: string) => void;
   id?: string;
@@ -32,6 +33,7 @@ export function CardItem({
       comment: card.comment,
       page: card.page ? String(card.page) : "",
       tagsText: tags.map((t) => t.name).join(", "),
+      photoIds: card.photoIds ?? [],
     };
     return (
       <li className="card-item card-item-editing">
@@ -56,7 +58,8 @@ export function CardItem({
         <span className="card-page">{card.page ? `p.${card.page}` : ""}</span>
         <span className="card-date">{formatDate(card.createdAt)}</span>
       </div>
-      <blockquote className="card-quote">{card.quote}</blockquote>
+      {card.quote && <blockquote className="card-quote">{card.quote}</blockquote>}
+      <PhotoStrip ids={card.photoIds} />
       <p className="card-comment">{card.comment}</p>
       {tags.length > 0 && (
         <div className="tag-list">

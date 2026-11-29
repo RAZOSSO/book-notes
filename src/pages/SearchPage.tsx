@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PhotoStrip } from "../components/Photos";
 import { Link } from "react-router-dom";
 import { useLibrary } from "../store/LibraryContext";
 import type { Book, Card, Tag } from "../types";
@@ -143,7 +144,8 @@ export function SearchPage() {
               <div className="card-item-header">
                 <span className="card-page">{card.page ? `p.${card.page}` : ""}</span>
               </div>
-              <blockquote className="card-quote">{card.quote}</blockquote>
+              {card.quote && <blockquote className="card-quote">{card.quote}</blockquote>}
+              <PhotoStrip ids={card.photoIds} />
               <p className="card-comment">{card.comment}</p>
               {tags.length > 0 && (
                 <div className="tag-list">

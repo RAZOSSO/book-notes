@@ -18,6 +18,19 @@ import type {
   Tag,
 } from "../types";
 import { createId } from "../utils/id";
+import { deletePhotos, removeUnusedPhotos } from "../utils/photoStore";
+
+/** Delete the stored photos of memos/cards being deleted. Idempotent, so safe inside a state updater. */
+function dropPhotosOf(items: { photoIds?: string[] }[]): void {
+  deletePhotos(items.flatMap((x) => x.photoIds ?? [])).catch(() => {
+    // leftovers are swept up by removeUnusedPhotos later
+  });
+}
+
+/** Ids of every photo that saved memos and cards use. */
+export function referencedPhotoIds(data: LibraryData): string[] {
+  return [...data.memos, ...data.cards].flatMap((x) => x.photoIds ?? []);
+}
 
 const STORAGE_KEY = "book-notes:v1";
 
@@ -105,6 +118,7 @@ export interface NewCardInput {
   comment: string;
   page?: number;
   tagNames: string[];
+  photoIds?: string[];
 }
 
 export interface CardUpdateInput {
@@ -112,6 +126,7 @@ export interface CardUpdateInput {
   comment: string;
   page?: number;
   tagNames: string[];
+  photoIds?: string[];
 }
 
 interface LibraryContextValue {
@@ -125,8 +140,9 @@ interface LibraryContextValue {
   updateCard: (id: string, input: CardUpdateInput) => void;
   deleteCard: (id: string) => void;
   saveFinishSummary: (bookId: string, summary: string) => void;
-  addMemo: (bookId: string, text: string) => Memo;
+  addMemo: (bookId: string, text: string, photoIds?: string[]) => Memo;
   updateMemoText: (id: string, text: string) => void;
+  setMemoPhotos: (id: string, photoIds: string[]) => void;
   deleteMemo: (id: string) => void;
   addActionItem: (bookId: string, text: string) => ActionItem;
   toggleActionItem: (id: string) => void;
@@ -168,6 +184,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }, [data]);
+
+  // Photos live in IndexedDB; a few seconds after data settles, delete
+  // photos that no memo, card or unsaved draft refers to any more.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      removeUnusedPhotos(referencedPhotoIds(data)).catch(() => {
+        // best-effort cleanup
+      });
+    }, 3000);
+    return () => clearTimeout(timer);
   }, [data]);
 
   const resolveTagNames = useCallback(
@@ -222,14 +249,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteBook = useCallback((id: string) => {
-    setData((prev) => ({
-      books: prev.books.filter((b) => b.id !== id),
-      cards: prev.cards.filter((c) => c.bookId !== id),
-      finishSummaries: prev.finishSummaries.filter((f) => f.bookId !== id),
-      actionItems: prev.actionItems.filter((a) => a.bookId !== id),
-      memos: prev.memos.filter((m) => m.bookId !== id),
-      tags: prev.tags,
-    }));
+    setData((prev) => {
+      dropPhotosOf([...prev.memos, ...prev.cards].filter((x) => x.bookId === id));
+      return {
+        books: prev.books.filter((b) => b.id !== id),
+        cards: prev.cards.filter((c) => c.bookId !== id),
+        finishSummaries: prev.finishSummaries.filter((f) => f.bookId !== id),
+        actionItems: prev.actionItems.filter((a) => a.bookId !== id),
+        memos: prev.memos.filter((m) => m.bookId !== id),
+        tags: prev.tags,
+      };
+    });
   }, []);
 
   const setBookStatus = useCallback((id: string, status: BookStatus) => {
@@ -263,6 +293,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           comment: input.comment.trim(),
           page: input.page,
           tagIds,
+          photoIds: input.photoIds?.length ? input.photoIds : undefined,
           createdAt: timestamp,
           updatedAt: timestamp,
         };
@@ -289,6 +320,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
                   comment: input.comment.trim(),
                   page: input.page,
                   tagIds,
+                  photoIds: input.photoIds?.length ? input.photoIds : undefined,
                   updatedAt: nowIso(),
                 }
               : c,
@@ -300,7 +332,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteCard = useCallback((id: string) => {
-    setData((prev) => ({ ...prev, cards: prev.cards.filter((c) => c.id !== id) }));
+    setData((prev) => {
+      dropPhotosOf(prev.cards.filter((c) => c.id === id));
+      return { ...prev, cards: prev.cards.filter((c) => c.id !== id) };
+    });
   }, []);
 
   const saveFinishSummary = useCallback((bookId: string, summary: string) => {
@@ -325,12 +360,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const addMemo = useCallback((bookId: string, text: string): Memo => {
+  const addMemo = useCallback((bookId: string, text: string, photoIds?: string[]): Memo => {
     const timestamp = nowIso();
     const memo: Memo = {
       id: createId(),
       bookId,
       text: text.trim(),
+      photoIds: photoIds?.length ? photoIds : undefined,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
@@ -347,8 +383,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const setMemoPhotos = useCallback((id: string, photoIds: string[]) => {
+    setData((prev) => ({
+      ...prev,
+      memos: prev.memos.map((m) =>
+        m.id === id ? { ...m, photoIds: photoIds.length ? photoIds : undefined, updatedAt: nowIso() } : m,
+      ),
+    }));
+  }, []);
+
   const deleteMemo = useCallback((id: string) => {
-    setData((prev) => ({ ...prev, memos: prev.memos.filter((m) => m.id !== id) }));
+    setData((prev) => {
+      dropPhotosOf(prev.memos.filter((m) => m.id === id));
+      return { ...prev, memos: prev.memos.filter((m) => m.id !== id) };
+    });
   }, []);
 
   const addActionItem = useCallback((bookId: string, text: string): ActionItem => {
@@ -418,6 +466,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       saveFinishSummary,
       addMemo,
       updateMemoText,
+      setMemoPhotos,
       deleteMemo,
       addActionItem,
       toggleActionItem,
@@ -438,6 +487,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       saveFinishSummary,
       addMemo,
       updateMemoText,
+      setMemoPhotos,
       deleteMemo,
       addActionItem,
       toggleActionItem,

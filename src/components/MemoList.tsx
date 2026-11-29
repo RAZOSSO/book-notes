@@ -2,14 +2,17 @@ import { type FormEvent } from "react";
 import type { Memo } from "../types";
 import { formatDateTime } from "../utils/selectors";
 import { useDraft } from "../hooks/useDraft";
+import { PhotoStrip, pastePhotos } from "./Photos";
 
 function MemoItem({
   memo,
   onUpdate,
+  onPhotosChange,
   onDelete,
 }: {
   memo: Memo;
   onUpdate: (text: string) => void;
+  onPhotosChange: (photoIds: string[]) => void;
   onDelete: () => void;
 }) {
   const [text, setText, clearDraft] = useDraft(`memo-edit-${memo.id}`, memo.text);
@@ -23,7 +26,13 @@ function MemoItem({
           削除
         </button>
       </div>
-      <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+      <textarea
+        rows={3}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => pastePhotos(e, (ids) => onPhotosChange([...(memo.photoIds ?? []), ...ids]))}
+      />
+      <PhotoStrip ids={memo.photoIds} onChange={onPhotosChange} />
       {dirty && (
         <div className="memo-item-actions">
           <button
@@ -46,24 +55,31 @@ export function MemoList({
   memos,
   onAdd,
   onUpdate,
+  onPhotosChange,
   onDelete,
   draftKey,
 }: {
   memos: Memo[];
-  onAdd: (text: string) => void;
+  onAdd: (text: string, photoIds: string[]) => void;
   onUpdate: (id: string, text: string) => void;
+  onPhotosChange: (id: string, photoIds: string[]) => void;
   onDelete: (id: string) => void;
-  /** When set, the unsent "add memo" text survives navigation/reload. */
+  /** When set, the unsent "add memo" text and photos survive navigation/reload. */
   draftKey?: string;
 }) {
   const [draft, setDraft, clearDraft] = useDraft(draftKey ?? null, "");
+  const [draftPhotos, setDraftPhotos, clearDraftPhotos] = useDraft<string[]>(
+    draftKey ? `${draftKey}-photos` : null,
+    [],
+  );
 
   const handleAdd = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = draft.trim();
-    if (!trimmed) return;
-    onAdd(trimmed);
+    if (!trimmed && draftPhotos.length === 0) return;
+    onAdd(trimmed, draftPhotos);
     clearDraft();
+    clearDraftPhotos();
   };
 
   const sorted = [...memos].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -73,10 +89,12 @@ export function MemoList({
       <form className="memo-add-form" onSubmit={handleAdd}>
         <textarea
           rows={3}
-          placeholder="思ったことを自由に書く（保存すると下に積み重なります）"
+          placeholder="思ったことを自由に書く（写真の貼り付けもできます）"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          onPaste={(e) => pastePhotos(e, (ids) => setDraftPhotos((prev) => [...prev, ...ids]))}
         />
+        <PhotoStrip ids={draftPhotos} onChange={setDraftPhotos} />
         <div className="memo-item-actions">
           <button type="submit" className="btn btn-primary">
             メモを追加
@@ -91,6 +109,7 @@ export function MemoList({
               key={memo.id}
               memo={memo}
               onUpdate={(text) => onUpdate(memo.id, text)}
+              onPhotosChange={(ids) => onPhotosChange(memo.id, ids)}
               onDelete={() => onDelete(memo.id)}
             />
           ))}

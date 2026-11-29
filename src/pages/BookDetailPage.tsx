@@ -37,6 +37,7 @@ export function BookDetailPage() {
     saveFinishSummary,
     addMemo,
     updateMemoText,
+    setMemoPhotos,
     deleteMemo,
     addActionItem,
     toggleActionItem,
@@ -194,8 +195,9 @@ export function BookDetailPage() {
         </div>
         <MemoList
           memos={memos}
-          onAdd={(text) => addMemo(book.id, text)}
+          onAdd={(text, photoIds) => addMemo(book.id, text, photoIds)}
           onUpdate={updateMemoText}
+          onPhotosChange={setMemoPhotos}
           onDelete={deleteMemo}
           draftKey={`memo-add-${book.id}`}
         />

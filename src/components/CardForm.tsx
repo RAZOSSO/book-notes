@@ -1,15 +1,26 @@
-import { useState, type FormEvent } from "react";
+import { useState, type ClipboardEvent, type FormEvent } from "react";
 import type { Tag } from "../types";
 import { useDraft } from "../hooks/useDraft";
+import { PhotoStrip, pastePhotos } from "./Photos";
 
 export interface CardFormValues {
   quote: string;
   comment: string;
   page: string;
   tagsText: string;
+  /** Missing in drafts saved before photos existed. */
+  photoIds?: string[];
 }
 
-const EMPTY: CardFormValues = { quote: "", comment: "", page: "", tagsText: "" };
+export interface CardSubmitValues {
+  quote: string;
+  comment: string;
+  page?: number;
+  tagNames: string[];
+  photoIds: string[];
+}
+
+const EMPTY: CardFormValues = { quote: "", comment: "", page: "", tagsText: "", photoIds: [] };
 
 export function CardForm({
   initial,
@@ -23,7 +34,7 @@ export function CardForm({
   initial?: CardFormValues;
   allTags: Tag[];
   submitLabel: string;
-  onSubmit: (values: { quote: string; comment: string; page?: number; tagNames: string[] }) => void;
+  onSubmit: (values: CardSubmitValues) => void;
   onCancel?: () => void;
   autoFocus?: boolean;
   /** When set, in-progress (unsaved) input survives navigation/reload. */
@@ -34,13 +45,16 @@ export function CardForm({
     initial ?? EMPTY,
   );
   const [error, setError] = useState<string | null>(null);
+  const handlePaste = (e: ClipboardEvent) =>
+    pastePhotos(e, (ids) => setValues((v) => ({ ...v, photoIds: [...(v.photoIds ?? []), ...ids] })));
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const quote = values.quote.trim();
     const comment = values.comment.trim();
-    if (!quote || !comment) {
-      setError("引用と一言はどちらも必須です");
+    const photoIds = values.photoIds ?? [];
+    if (!comment || (!quote && photoIds.length === 0)) {
+      setError("引用（または写真）と一言は必須です");
       return;
     }
     const page = values.page.trim() ? Number(values.page.trim()) : undefined;
@@ -48,7 +62,7 @@ export function CardForm({
       .split(/[,、]/)
       .map((t) => t.trim())
       .filter(Boolean);
-    onSubmit({ quote, comment, page, tagNames });
+    onSubmit({ quote, comment, page, tagNames, photoIds });
     clearDraft();
     setError(null);
   };
@@ -62,15 +76,21 @@ export function CardForm({
           autoFocus={autoFocus}
           value={values.quote}
           onChange={(e) => setValues((v) => ({ ...v, quote: e.target.value }))}
+          onPaste={handlePaste}
           rows={3}
-          placeholder="本文を引用する"
+          placeholder="本文を引用する（ページの写真だけでもOK）"
         />
       </label>
+      <PhotoStrip
+        ids={values.photoIds}
+        onChange={(photoIds) => setValues((v) => ({ ...v, photoIds }))}
+      />
       <label className="field">
         <span>自分の一言</span>
         <textarea
           value={values.comment}
           onChange={(e) => setValues((v) => ({ ...v, comment: e.target.value }))}
+          onPaste={handlePaste}
           rows={2}
           placeholder="感想・考えたこと"
         />

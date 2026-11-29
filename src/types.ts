@@ -35,6 +35,8 @@ export interface Card {
   comment: string;
   page?: number;
   tagIds: string[];
+  /** Ids of photos in the IndexedDB photo store. */
+  photoIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -50,6 +52,8 @@ export interface Memo {
   id: string;
   bookId: string;
   text: string;
+  /** Ids of photos in the IndexedDB photo store. */
+  photoIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
